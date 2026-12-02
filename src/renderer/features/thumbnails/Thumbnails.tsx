@@ -2,7 +2,7 @@ import { useVirtualizer } from '@tanstack/react-virtual';
 import { memo, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getRuntime, type DocumentRuntime } from '../../engine/runtime';
-import { goToPage } from '../../engine/session';
+import { goToPageReadable } from '../../engine/session';
 import type { TabState } from '../../state/documents-store';
 import { THUMB_WIDTH } from './thumbnail-cache';
 import styles from './Thumbnails.module.css';
@@ -117,7 +117,7 @@ export function Thumbnails({ tab }: { tab: TabState }) {
               rotation={tab.rotation}
               aspect={aspect}
               current={item.index + 1 === tab.currentPage}
-              onSelect={(page) => goToPage(tab, page)}
+              onSelect={(page) => goToPageReadable(tab, page)}
             />
           </div>
         ))}
