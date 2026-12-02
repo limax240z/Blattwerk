@@ -3,6 +3,7 @@
 // nächstgelegenen Textstelle. Die Ebene mit Live-Text bekommt beim Ziehen dieselbe Abdeckung wie die von pdf.js
 // (Klasse „selecting“ mit .endOfContent), die pdf.js für sie nicht verwaltet.
 import type { Rect } from '../../../shared/annotations';
+import { exactTextRect } from './glyph-metrics';
 import { quadsFromRects } from './geometry';
 import { caretAt, rangeBetween, type Caret } from './text-caret';
 import { misplacedRuns } from './text-order';
@@ -66,7 +67,8 @@ export function paintLiveSelection(container: HTMLElement): () => void {
           part.setStart(node, node === range.startContainer ? range.startOffset : 0);
           part.setEnd(node, node === range.endContainer ? range.endOffset : text.length);
           if (part.collapsed) continue;
-          const { left, top, right, bottom } = part.getBoundingClientRect();
+          const measured = part.getBoundingClientRect();
+          const { left, top, right, bottom } = exactTextRect(node, part.startOffset, part.endOffset, measured) ?? measured;
           rects.push([left, top, right, bottom]);
         }
       }

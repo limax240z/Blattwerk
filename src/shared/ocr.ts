@@ -15,7 +15,13 @@ export interface OcrWord {
 export interface OcrLine {
   baseline: { x0: number; y0: number; x1: number; y1: number };
   bbox: { x0: number; y0: number; x1: number; y1: number };
-  words: Array<{ text: string; confidence: number; bbox: { x0: number; y0: number; x1: number; y1: number } }>;
+  words: Array<{
+    text: string;
+    confidence: number;
+    bbox: { x0: number; y0: number; x1: number; y1: number };
+    // Einzelne Zeichen mit Lage (liefert tesseract.js mit „blocks“)
+    symbols?: Array<{ text: string; bbox: { x0: number; x1: number } }>;
+  }>;
 }
 
 export interface OcrBlock {
@@ -128,7 +134,29 @@ export function boldLines(strokes: number[]): boolean[] {
 export interface SelectableLine {
   top: number;
   bottom: number;
-  words: Array<{ text: string; left: number; right: number }>;
+  // stops: Grenzen zwischen den Zeichen (Bildpunkte, Länge = Zeichen + 1), wenn die Erkennung sie geliefert hat
+  words: Array<{ text: string; left: number; right: number; stops?: number[] }>;
+}
+
+// Grenzen zwischen den Zeichen eines Wortes aus den Zeichen der Erkennung: in der Mitte zwischen zwei Zeichen, außen die
+// Kanten des Wortes. Nur, wenn die Zeichen genau zum (bereinigten) Text passen.
+export function charStops(
+  text: string,
+  left: number,
+  right: number,
+  symbols: Array<{ text: string; bbox: { x0: number; x1: number } }> | undefined,
+): number[] | undefined {
+  const chars = [...text];
+  if (!symbols || symbols.length !== chars.length || symbols.map((symbol) => symbol.text).join('') !== text) return undefined;
+  const stops = [left];
+  for (let i = 1; i < symbols.length; i++) {
+    const before = symbols[i - 1] as (typeof symbols)[number];
+    const after = symbols[i] as (typeof symbols)[number];
+    stops.push(Math.min(right, Math.max(left, (before.bbox.x1 + after.bbox.x0) / 2)));
+  }
+  stops.push(right);
+  // Zeichen in Leserichtung von links nach rechts; sonst lieber ohne Grenzen
+  return stops.every((stop, i) => i === 0 || stop >= (stops[i - 1] as number)) ? stops : undefined;
 }
 
 // So weit (in Zeilenhöhen) darf ein Zeichen ohne Buchstaben von den übrigen Wörtern der Zeile entfernt sein
@@ -172,7 +200,10 @@ export function selectableLines(blocks: OcrBlock[] | null): SelectableLine[] {
           lines.push({
             top: Math.min(...piece.map((word) => word.bbox.y0)),
             bottom: Math.max(...piece.map((word) => word.bbox.y1)),
-            words: piece.map((word) => ({ text: word.text, left: word.bbox.x0, right: word.bbox.x1 })),
+            words: piece.map((word) => {
+              const stops = charStops(word.text, word.bbox.x0, word.bbox.x1, word.symbols);
+              return { text: word.text, left: word.bbox.x0, right: word.bbox.x1, ...(stops ? { stops } : {}) };
+            }),
           });
           piece = [];
         };
@@ -188,20 +219,58 @@ export function selectableLines(blocks: OcrBlock[] | null): SelectableLine[] {
   return inColumns(lines);
 }
 
-// Lesereihenfolge: Stücke, die sich waagerecht überlappen, gehören zu einer Spalte; Spalten von links nach rechts, in
-// der Spalte in der Reihenfolge der Erkennung. Sonst liefe eine Auswahl auf der linken Buchseite durch die rechte.
-// Verbindet ein Stück zwei Spalten (Überschrift über beide), bleibt es bei einer Spalte und der bisherigen Reihenfolge.
-function inColumns(lines: SelectableLine[]): SelectableLine[] {
-  const span = (line: SelectableLine) => ({ left: line.words[0]?.left ?? 0, right: line.words[line.words.length - 1]?.right ?? 0 });
-  const columns: Array<{ left: number; right: number }> = [];
-  for (const { left, right } of lines.map(span).sort((a, b) => a.left - b.left)) {
-    const last = columns[columns.length - 1];
-    if (last && left < last.right) last.right = Math.max(last.right, right);
-    else columns.push({ left, right });
+// Lesereihenfolge (rekursive Zerlegung wie beim Seitensatz): Lässt sich der Bereich senkrecht teilen (eine Lücke, die
+// kein Stück überquert), sind das Spalten oder Buchseiten: erst links, dann rechts. Sonst waagrecht an der größten Lücke:
+// erst oben, dann unten. Früher galt alles, was sich waagrecht überlappt, als eine Spalte; eine Zeile über die ganze
+// Breite (Liedtext unter Noten, Überschrift) verband dann zwei Strophenspalten, und eine Auswahl lief quer durch beide.
+interface Piece {
+  line: SelectableLine;
+  order: number;
+  left: number;
+  right: number;
+}
+
+function largestGap<T>(items: T[], start: (item: T) => number, end: (item: T) => number): { at: number; size: number } | null {
+  const sorted = [...items].sort((a, b) => start(a) - start(b));
+  let reach = end(sorted[0] as T);
+  let best: { at: number; size: number } | null = null;
+  for (const item of sorted.slice(1)) {
+    const from = start(item);
+    if (from > reach && (!best || from - reach > best.size)) best = { at: (from + reach) / 2, size: from - reach };
+    reach = Math.max(reach, end(item));
   }
-  const column = (line: SelectableLine) => columns.findIndex((c) => span(line).left >= c.left && span(line).left < Math.max(c.right, c.left + 1));
-  return lines
-    .map((line, order) => ({ line, order, column: column(line) }))
-    .sort((a, b) => a.column - b.column || a.order - b.order)
-    .map(({ line }) => line);
+  return best;
+}
+
+// Eine Spalte enthält echte Textzeilen: mindestens ein Stück so breit wie so viele Zeilenhöhen. Einzelne Wörter weit
+// rechts (Liedtext: „und“ am Zeilenende unter den Noten) bilden keine eigene Spalte.
+const COLUMN_LINE_WIDTH = 4;
+
+function xyCut(pieces: Piece[], lineHeight: number): Piece[] {
+  if (pieces.length <= 1) return pieces;
+  const across = largestGap(pieces, (piece) => piece.left, (piece) => piece.right);
+  if (across && across.size >= lineHeight) {
+    const left = pieces.filter((piece) => piece.right <= across.at);
+    const right = pieces.filter((piece) => piece.right > across.at);
+    const isColumn = (side: Piece[]) => side.some((piece) => piece.right - piece.left >= lineHeight * COLUMN_LINE_WIDTH);
+    if (isColumn(left) && isColumn(right)) return [...xyCut(left, lineHeight), ...xyCut(right, lineHeight)];
+  }
+  const down = largestGap(pieces, (piece) => piece.line.top, (piece) => piece.line.bottom);
+  if (down) {
+    return [
+      ...xyCut(pieces.filter((piece) => piece.line.bottom <= down.at), lineHeight),
+      ...xyCut(pieces.filter((piece) => piece.line.bottom > down.at), lineHeight),
+    ];
+  }
+  // Nicht teilbar (Stücke überlappen in beide Richtungen): Reihenfolge der Erkennung
+  return [...pieces].sort((a, b) => a.order - b.order);
+}
+
+function inColumns(lines: SelectableLine[]): SelectableLine[] {
+  if (lines.length <= 1) return lines;
+  const heights = lines.map((line) => line.bottom - line.top).sort((a, b) => a - b);
+  // Eine Spaltenlücke ist mindestens eine Zeilenhöhe breit (Abstände zwischen Wörtern sind kleiner)
+  const lineHeight = heights[Math.floor(heights.length / 2)] ?? 1;
+  const pieces = lines.map((line, order) => ({ line, order, left: line.words[0]?.left ?? 0, right: line.words[line.words.length - 1]?.right ?? 0 }));
+  return xyCut(pieces, lineHeight).map((piece) => piece.line);
 }

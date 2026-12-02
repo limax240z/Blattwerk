@@ -92,3 +92,37 @@ export function glyphFractions(span: HTMLElement, text: string, offsets: number[
     return Math.max(0, Math.min(1, x / target));
   });
 }
+
+// Grenzen aus der Erkennung (Live-Text: data-stops am Wort), umgerechnet auf Stellen im Text (UTF-16)
+function recognizedFractions(span: HTMLElement, text: string, offsets: number[]): number[] | null {
+  const stops = span.dataset.stops?.split(',').map(Number);
+  const chars = [...text];
+  if (!stops || stops.length !== chars.length + 1 || stops.some((stop) => !Number.isFinite(stop))) return null;
+  return offsets.map((offset) => {
+    // Stelle im Text in Zeichen zählen (Zeichen außerhalb der Grundebene sind zwei UTF-16-Einheiten)
+    const index = [...text.slice(0, Math.max(0, Math.min(text.length, offset)))].length;
+    return stops[index] as number;
+  });
+}
+
+// Genaues Rechteck (Bildschirm) eines Teils eines Textstücks: Zeichen von start bis end. Für die Textebene von pdf.js
+// und für Live-Text; null, wenn nicht genauer als der Browser (dann gilt fallback).
+export function exactTextRect(node: Text, start: number, end: number, fallback: DOMRect): DOMRect | null {
+  const span = node.parentElement;
+  if (!span || span.childNodes.length !== 1) return null;
+  const layer = span.parentElement;
+  if (!layer?.classList.contains('textLayer')) return null;
+  let fractions: number[] | null;
+  if (layer.hasAttribute('data-live-text')) {
+    // Leicht schiefe Scans sind üblich; bis 2° liegt das Wort praktisch waagrecht
+    const angle = Number(/rotate\((-?[\d.e+-]+)deg\)/.exec(span.style.transform)?.[1] ?? NaN);
+    if (!Number.isFinite(angle) || Math.abs(angle) > 2) return null;
+    fractions = recognizedFractions(span, node.data, [start, end]);
+  } else {
+    fractions = glyphFractions(span, node.data, [start, end]);
+  }
+  if (!fractions) return null;
+  const [from = 0, to = 1] = fractions;
+  const whole = span.getBoundingClientRect();
+  return new DOMRect(whole.left + from * whole.width, fallback.top, Math.max(0, (to - from) * whole.width), fallback.height);
+}

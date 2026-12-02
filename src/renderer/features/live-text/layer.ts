@@ -29,7 +29,7 @@ export function createLiveTextLayer(): HTMLDivElement {
 
 export function fillLiveTextLayer(layer: HTMLElement, lines: LiveLine[], geometry: PageGeometry): void {
   const view = (p: Point) => geometry.toView(p);
-  const add = (text: string, topLeft: [number, number], topRight: [number, number], bottomLeft: [number, number]) => {
+  const add = (text: string, topLeft: [number, number], topRight: [number, number], bottomLeft: [number, number], stops?: number[]) => {
     const width = Math.hypot(topRight[0] - topLeft[0], topRight[1] - topLeft[1]);
     const height = Math.hypot(bottomLeft[0] - topLeft[0], bottomLeft[1] - topLeft[1]);
     if (width <= 0 || height <= 0) return;
@@ -43,6 +43,8 @@ export function fillLiveTextLayer(layer: HTMLElement, lines: LiveLine[], geometr
     span.style.fontSize = `${(height / geometry.height) * 100}cqh`;
     span.style.transform = `rotate(${angle}deg) scaleX(${natural > 0 ? width / natural : 1})`;
     span.style.pointerEvents = 'auto';
+    // Lage der Zeichen aus der Erkennung: Markieren und Auswahl treffen die Buchstaben des Scans (glyph-metrics.ts)
+    if (stops && stops.length === [...text].length + 1) span.dataset.stops = stops.map((stop) => stop.toFixed(4)).join(',');
     layer.append(span);
   };
   layer.replaceChildren();
@@ -51,7 +53,7 @@ export function fillLiveTextLayer(layer: HTMLElement, lines: LiveLine[], geometr
       const topLeft = view(word.topLeft);
       const topRight = view(word.topRight);
       const bottomLeft = view(word.bottomLeft);
-      add(word.text, topLeft, topRight, bottomLeft);
+      add(word.text, topLeft, topRight, bottomLeft, word.stops);
       // Leerzeichen in der Lücke zum nächsten Wort: Kopierter Text hat so Abstände, Markierungen bleiben lückenlos
       const next = line.words[i + 1];
       if (!next) return;

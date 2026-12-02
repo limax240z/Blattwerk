@@ -1,6 +1,6 @@
 // Live-Text: Bildanteil einer Seite, Zeilen aus der Erkennung und Abgleich mit echtem Text.
 import { describe, expect, it } from 'vitest';
-import { selectableLines, type OcrBlock } from '../../src/shared/ocr';
+import { charStops, selectableLines, type OcrBlock } from '../../src/shared/ocr';
 import { imageCoverage, mostlyInside, type OpCodes } from '../../src/renderer/features/live-text/coverage';
 
 const OPS: OpCodes = { save: 10, restore: 11, transform: 12, paintFormXObjectBegin: 74, paintFormXObjectEnd: 75, paintImageXObject: 85, paintInlineImageXObject: 86, paintImageMaskXObject: 83 };
@@ -109,5 +109,61 @@ describe('Doppelseiten und Spalten', () => {
     expect(lines.map((line) => line.words.map((word) => word.text).join(' '))).toEqual(['links 1', 'links 2', 'links 3', 'rechts 1', 'rechts 2', 'rechts 3']);
     expect(lines[1]).toMatchObject({ top: 150, bottom: 180 });
     expect(lines[4]).toMatchObject({ top: 130, bottom: 160 });
+  });
+});
+
+describe('Liedzettel: Liedtext über die ganze Breite, darunter Strophen in zwei Spalten', () => {
+  const bbox = (x0: number, x1: number, y0: number, y1: number) => ({ x0, y0, x1, y1 });
+  type Line = OcrBlock['paragraphs'][number]['lines'][number];
+  const line = (y: number, words: Array<[string, number, number]>): Line => ({
+    baseline: { x0: 0, y0: y + 30, x1: 2000, y1: y + 30 },
+    bbox: bbox(words[0]?.[1] ?? 0, words[words.length - 1]?.[2] ?? 0, y, y + 30),
+    words: words.map(([text, x0, x1]) => ({ text, confidence: 90, bbox: bbox(x0, x1, y, y + 30) })),
+  });
+  // Die Erkennung liefert Zeile für Zeile von oben nach unten, linke und rechte Strophe in einer Zeile
+  const blocks: OcrBlock[] = [
+    {
+      paragraphs: [
+        {
+          lines: [
+            line(100, [['Komm lieber Mai und mache', 300, 1500], ['und', 1700, 1760]]),
+            line(300, [['lass uns an dem Bache', 300, 1500], ['Wie', 1700, 1760]]),
+            line(600, [['Zwar Wintertage haben', 300, 900], ['Ach wenns doch erst', 1300, 1900]]),
+            line(650, [['wohl auch der Freuden', 300, 900], ['und gruener draussen', 1300, 1900]]),
+            line(700, [['man kann im Schnee', 300, 900], ['Komm lieber Mai wir', 1300, 1900]]),
+            line(800, [['Doch wenn die Voeglein', 300, 900]]),
+          ],
+        },
+      ],
+    },
+  ];
+
+  it('liest erst den Liedtext, dann die linke Spalte ganz, dann die rechte', () => {
+    expect(selectableLines(blocks).map((entry) => entry.words.map((word) => word.text).join(' '))).toEqual([
+      'Komm lieber Mai und mache',
+      'und',
+      'lass uns an dem Bache',
+      'Wie',
+      'Zwar Wintertage haben',
+      'wohl auch der Freuden',
+      'man kann im Schnee',
+      'Doch wenn die Voeglein',
+      'Ach wenns doch erst',
+      'und gruener draussen',
+      'Komm lieber Mai wir',
+    ]);
+  });
+});
+
+describe('Grenzen zwischen erkannten Zeichen', () => {
+  const symbol = (text: string, x0: number, x1: number) => ({ text, bbox: { x0, x1 } });
+
+  it('in der Mitte zwischen zwei Zeichen, außen die Wortkanten', () => {
+    expect(charStops('abc', 100, 160, [symbol('a', 100, 118), symbol('b', 122, 140), symbol('c', 144, 160)])).toEqual([100, 120, 142, 160]);
+  });
+
+  it('ohne passende Zeichen keine Grenzen (Ligaturen aufgelöst, Text bereinigt)', () => {
+    expect(charStops('fi', 0, 20, [symbol('ﬁ', 0, 20)])).toBeUndefined();
+    expect(charStops('ab', 0, 20, undefined)).toBeUndefined();
   });
 });
