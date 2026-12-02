@@ -159,6 +159,8 @@ test.describe('Unterschrift', () => {
     await expect.poll(naturalWidth).toBeLessThan(200);
     await page.getByTestId('signature-keep').uncheck();
     await page.getByTestId('signature-use').click();
+    // Das Bild der Unterschrift entsteht nach dem Klick erst noch; platzieren lässt sie sich, sobald der Hinweis da ist
+    await expect(page.getByTestId('signature-hint')).toBeVisible();
     await menuClick(app, 'view.fitPage');
     await expect(page.getByTestId('zoom-select')).toHaveValue('page-fit');
     const box = await stableOverlayBox(page);
@@ -218,6 +220,8 @@ test.describe('Unterschrift', () => {
     await page.getByTestId('signature-name').fill('Erika Mustermann');
     await page.getByTestId('signature-keep').uncheck();
     await page.getByTestId('signature-use').click();
+    // Das Bild der Unterschrift entsteht nach dem Klick erst noch; platzieren lässt sie sich, sobald der Hinweis da ist
+    await expect(page.getByTestId('signature-hint')).toBeVisible();
     await menuClick(app, 'view.fitPage');
     await expect(page.getByTestId('zoom-select')).toHaveValue('page-fit');
     const box = await stableOverlayBox(page);
