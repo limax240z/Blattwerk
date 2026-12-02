@@ -725,6 +725,11 @@ test('Live-Text: Text im Scan auswählen und markieren, ohne die Datei zu änder
   // Die Seite ist nur ein Bild; der erkannte Text erscheint im Hintergrund als eigene Textebene
   const word = page.locator('[data-page-number="1"] .textLayer[data-live-text] span', { hasText: 'Testdokument' }).first();
   await expect(word).toBeAttached({ timeout: 60_000 });
+  // Die Erkennung liefert die Lage jedes Zeichens; Markieren und Auswahl nutzen sie statt der Ersatzschrift
+  const stops = (await word.getAttribute('data-stops'))?.split(',').map(Number) ?? [];
+  expect(stops).toHaveLength('Testdokument'.length + 1);
+  expect(stops[0]).toBeCloseTo(0, 3);
+  expect(stops.at(-1)).toBeCloseTo(1, 3);
 
   // Normales Auswählen und Kopieren
   await selectText(page, 'Testdokument');

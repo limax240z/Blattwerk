@@ -14,6 +14,8 @@ export interface LiveWord {
   topLeft: Point;
   topRight: Point;
   bottomLeft: Point;
+  // Grenzen zwischen den Zeichen als Anteil der Wortbreite (0–1, Länge = Zeichen + 1), wenn die Erkennung sie kennt
+  stops?: number[];
 }
 
 export interface LiveLine {
@@ -163,7 +165,11 @@ async function recognize(page: PDFPageProxy, native: Rect[]): Promise<LiveLine[]
   const lines: LiveLine[] = [];
   for (const line of selectableLines(blocks)) {
     const words = line.words
-      .map((word) => ({ text: word.text, topLeft: toPdf(word.left, line.top), topRight: toPdf(word.right, line.top), bottomLeft: toPdf(word.left, line.bottom) }))
+      .map((word) => {
+        const width = word.right - word.left;
+        const stops = word.stops && width > 0 ? word.stops.map((stop) => (stop - word.left) / width) : undefined;
+        return { text: word.text, topLeft: toPdf(word.left, line.top), topRight: toPdf(word.right, line.top), bottomLeft: toPdf(word.left, line.bottom), ...(stops ? { stops } : {}) };
+      })
       .filter((word) => !native.some((rect) => mostlyInside(word, rect)));
     if (words.length > 0) lines.push({ words });
   }
