@@ -1,4 +1,5 @@
 import { READ_MODE_COMMANDS, type CommandId } from '../../shared/commands';
+import { isPresetScaleValue } from '../features/viewer/zoom';
 import type { FileInfo, OpenResult, TabDestination, TabReceived, TabTransfer, ViewMode } from '../../shared/ipc';
 import { api } from '../api';
 import { computeChanges, hasChanges } from '../features/annotations/changes';
@@ -958,6 +959,18 @@ export function goToPage(tab: TabState, pageNumber: number): void {
   const viewer = getRuntime(tab.id)?.viewer;
   if (!viewer || tab.pageCount === 0) return;
   viewer.currentPageNumber = Math.min(tab.pageCount, Math.max(1, Math.round(pageNumber)));
+}
+
+// Seite aus der Seitenleiste wählen (Wunsch des Auftraggebers, 2026-12-02): Ein frei eingestellter Zoom (Pinch, Plus/Minus,
+// eingetippter Wert) geht dabei auf die Lesegröße wie beim Öffnen zurück („Automatisch“); eine gewählte feste Ansicht
+// (Seitenbreite, ganze Seite, Originalgröße) bleibt. Beim normalen Scrollen bleibt der Zoom immer.
+export function goToPageReadable(tab: TabState, pageNumber: number): void {
+  const runtime = getRuntime(tab.id);
+  const viewer = runtime?.viewer;
+  if (!viewer || tab.pageCount === 0) return;
+  runtime.flushZoom?.();
+  if (!isPresetScaleValue(String(viewer.currentScaleValue))) viewer.currentScaleValue = 'auto';
+  goToPage(tab, pageNumber);
 }
 
 export async function printTab(tab: TabState): Promise<void> {

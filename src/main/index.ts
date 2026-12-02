@@ -242,6 +242,14 @@ function scheduleAutoUpdateCheck(): void {
   });
 }
 
+// Dokumente in geschützten Ordnern (Downloads, Schreibtisch …) werden nicht beobachtet: Beim Zurückkommen in die App
+// nachsehen, ob sie im Finder umbenannt oder verschoben wurden (file-registry.ts, isProtectedFolder)
+function watchProtectedFiles(): void {
+  app.on('browser-window-focus', () => {
+    void files.checkMoved();
+  });
+}
+
 // Umbenannt oder verschoben (im Finder oder in der App): Tab und Fenstertitel, „Zuletzt geöffnet“ und die gemerkte
 // Fensterlage ziehen mit
 files.onRenamed = ({ ownerId, info, oldPath, newPath }) => {
@@ -832,4 +840,5 @@ void app.whenReady().then(async () => {
   createWindow({ pending: first ? [{ kind: 'path', path: first }] : [] });
   for (const p of rest) requestOpen(p);
   scheduleAutoUpdateCheck();
+  watchProtectedFiles();
 });

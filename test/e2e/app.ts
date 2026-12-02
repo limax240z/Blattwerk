@@ -123,6 +123,11 @@ export async function windowWithTitle(app: ElectronApplication, title: string): 
 // mit BLATTWERK_E2E_SHOW das mit dem Fokus). Tests prüfen Tabs deshalb am Namen, nicht an der Reihenfolge.
 // Liefert das verbleibende Fenster.
 export async function mergeAllWindows(app: ElectronApplication): Promise<Page> {
+  // Erst zusammenführen, wenn jedes Fenster sein Dokument zeigt: Ein Fenster, das noch lädt, gibt seinen Tab nicht ab
+  // (in CI unter Windows blieben dann zwei Fenster übrig)
+  for (const win of appWindows(app)) {
+    await expect(win.locator('[data-testid="active-pane"] .pdfViewer .page').first()).toBeVisible();
+  }
   await menuClick(app, 'window.mergeAll');
   await expectWindowCount(app, 1);
   const [win] = appWindows(app);

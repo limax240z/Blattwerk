@@ -21,6 +21,7 @@ import styles from './PageOverlay.module.css';
 import { PageOverlay } from './PageOverlay';
 import { followSelectionDrag, paintLiveSelection, repairTextOrder } from './selection-drag';
 import { selectedTextRects } from './text-selection';
+import { rememberTextFonts } from './glyph-metrics';
 
 // Pfeiltaste → Richtung in der Ansicht (x nach rechts, y nach unten)
 const ARROW_STEPS: Record<string, [number, number]> = {
@@ -223,9 +224,10 @@ export function AnnotationLayer({ tabId, active }: { tabId: string; active: bool
     const onAnnotationLayer = (event: { source?: { div?: HTMLElement } }) => {
       if (event.source?.div) hideDomAnnotations(tabId, event.source.div);
     };
-    const onTextLayer = (event: { source?: { div?: HTMLElement } }) => {
+    const onTextLayer = (event: { source?: { div?: HTMLElement } & Parameters<typeof rememberTextFonts>[0] }) => {
       const layer = event.source?.div?.querySelector(':scope > .textLayer:not([data-live-text])');
       if (layer) repairTextOrder(layer);
+      if (event.source) rememberTextFonts(event.source);
     };
     runtime.eventBus.on('pagesinit', setup);
     runtime.eventBus.on('annotationlayerrendered', onAnnotationLayer);

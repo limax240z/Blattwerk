@@ -465,3 +465,28 @@ test('Pinch-Zoom: Vorschau während der Geste, danach ohne Sprung scharf gesetzt
   expect(Math.abs(after.top - during.top)).toBeLessThan(6);
   await close();
 });
+
+test('Seite in der Seitenleiste wählen: freier Zoom geht auf die Lesegröße zurück, feste Ansicht bleibt', async () => {
+  const { page, app, close } = await launchApp([fixture('text.pdf')]);
+  await waitForDocument(page, TEXT_PDF.pages);
+  const zoom = page.getByTestId('zoom-select');
+  await expect(zoom).toHaveValue('auto');
+  // Heranzoomen und normal scrollen: der Zoom bleibt
+  await menuClick(app, 'view.zoomIn');
+  await menuClick(app, 'view.zoomIn');
+  await expect(zoom).not.toHaveValue('auto');
+  const zoomed = await zoom.inputValue();
+  await page.getByTestId('viewer-container').evaluate((element) => element.scrollBy(0, 600));
+  await expect(zoom).toHaveValue(zoomed);
+  // Klick auf eine Seite in der Seitenleiste: wieder lesbar wie beim Öffnen
+  await page.locator('[data-testid="thumbnail"][data-page="4"]').click();
+  await expect(zoom).toHaveValue('auto');
+  await expect.poll(() => currentPage(page)).toBe(4);
+  // Eine bewusst gewählte Ansicht bleibt
+  await menuClick(app, 'view.fitPage');
+  await expect(zoom).toHaveValue('page-fit');
+  await page.locator('[data-testid="thumbnail"][data-page="2"]').click();
+  await expect.poll(() => currentPage(page)).toBe(2);
+  await expect(zoom).toHaveValue('page-fit');
+  await close();
+});

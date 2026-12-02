@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { atomicWrite } from '../../src/main/files/atomic-write';
-import { FileRegistry } from '../../src/main/files/file-registry';
+import { FileRegistry, isProtectedFolder } from '../../src/main/files/file-registry';
 import { MAX_RECENT_FILES, RecentFiles } from '../../src/main/files/recent-files';
 import { fixture } from '../fixtures/expectations';
 
@@ -269,5 +269,19 @@ describe('Umbenennen und Verschieben geöffneter Dokumente', () => {
     await recent.setPinned('/a/eins.pdf', true);
     const files = await recent.rename('/a/eins.pdf', '/b/drei.pdf');
     expect(files[0]).toMatchObject({ path: '/b/drei.pdf', name: 'drei.pdf', dir: '/b', pinned: true });
+  });
+});
+
+describe('Geschützte Ordner unter macOS', () => {
+  const home = '/Users/test';
+  it('erkennt Downloads, Schreibtisch, Dokumente, iCloud Drive und Laufwerke', () => {
+    for (const dir of ['/Users/test/Downloads', '/Users/test/Desktop/Schule', '/Users/test/Documents', '/Users/test/Library/Mobile Documents/com~apple~CloudDocs/Schule', '/Volumes/USB']) {
+      expect(isProtectedFolder(dir, home, 'darwin')).toBe(true);
+    }
+  });
+  it('lässt andere Ordner und andere Systeme beobachten', () => {
+    expect(isProtectedFolder('/Users/test/Projekte', home, 'darwin')).toBe(false);
+    expect(isProtectedFolder('/Users/test/Downloads-alt', home, 'darwin')).toBe(false);
+    expect(isProtectedFolder('/Users/test/Downloads', home, 'win32')).toBe(false);
   });
 });

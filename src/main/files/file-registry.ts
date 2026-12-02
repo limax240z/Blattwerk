@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { promises as fs, watch, type FSWatcher } from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import type { FileInfo, FileKind, OpenResult, PickKind, RenameResult } from '../../shared/ipc';
 import { looksLikePdf, validateReadRange } from '../../shared/validate';
@@ -48,6 +49,23 @@ const MAX_SCAN = 5000;
 const FOLLOW_DELAY_MS = 150;
 // Im Papierkorb gilt eine Datei als weg: dorthin folgt das Register nicht
 const TRASH = /[\\/]\.Trash(es)?[\\/]|[\\/]\$Recycle\.Bin[\\/]/i;
+
+// Ordner, für die macOS (Datenschutz, TCC) um Erlaubnis fragt, sobald eine App mehr tut als die vom Nutzer geöffnete
+// Datei zu lesen: Schreibtisch, Dokumente, Downloads, iCloud Drive und andere Cloud-Ordner, externe und Netzlaufwerke.
+// Das Beobachten oder Durchsuchen dieser Ordner (Umbenennen im Finder erkennen) löste bei jedem Öffnen aus dem Finder
+// die Rückfrage aus. Dort folgt das Register der Datei nur über ihr offenes Handle.
+export function isProtectedFolder(dir: string, home: string = os.homedir(), platform: NodeJS.Platform = process.platform): boolean {
+  if (platform !== 'darwin') return false;
+  const target = path.resolve(dir).toLowerCase();
+  const inside = (base: string) => {
+    const root = path.resolve(base).toLowerCase();
+    return target === root || target.startsWith(root + path.sep);
+  };
+  return (
+    ['Desktop', 'Documents', 'Downloads', 'Library/Mobile Documents', 'Library/CloudStorage'].some((name) => inside(path.join(home, name))) ||
+    inside('/Volumes')
+  );
+}
 
 // Aktueller Pfad einer geöffneten Datei (nur macOS: lsof kennt ihn über das Handle, auch nach dem Verschieben)
 function pathOfHandle(fd: number): Promise<string | null> {
@@ -250,6 +268,8 @@ export class FileRegistry {
 
   // Ordner beobachten, in denen Dokumente liegen: Wird eine davon umbenannt, folgt das Register ihr sofort
   #watch(dir: string): void {
+    // Geschützte Ordner nicht beobachten (macOS fragt sonst um Erlaubnis); dort prüft checkMoved beim Fensterwechsel
+    if (isProtectedFolder(dir)) return;
     const entry = this.#watchers.get(dir);
     if (entry) {
       entry.count++;
@@ -308,7 +328,7 @@ export class FileRegistry {
       return stat?.isFile() === true && stat.dev === file.dev && stat.ino === file.ino;
     };
     const dir = path.dirname(file.path);
-    const names = await fs.readdir(dir).catch(() => [] as string[]);
+    const names = isProtectedFolder(dir) ? [] : await fs.readdir(dir).catch(() => [] as string[]);
     for (const name of names.slice(0, MAX_SCAN)) {
       const candidate = path.join(dir, name);
       if (await same(candidate)) return candidate;
@@ -349,6 +369,13 @@ export class FileRegistry {
     }
     this.#moved(file, target);
     return { ok: true, file: file.info };
+  }
+
+  // Dokumente in geschützten Ordnern (ohne Beobachtung) nachprüfen: umbenannt oder verschoben? Aufgerufen, wenn ein
+  // Fenster wieder nach vorn kommt (umbenannt wird im Finder, also während die App im Hintergrund ist).
+  async checkMoved(): Promise<void> {
+    const candidates = [...this.#files.values()].filter((file) => file.document && isProtectedFolder(path.dirname(file.path)));
+    await Promise.all(candidates.map((file) => this.#follow(file).catch(() => undefined)));
   }
 
   pathOf(fileId: string, ownerId: number): string | null {

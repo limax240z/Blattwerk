@@ -1,6 +1,7 @@
 // Liest die aktuelle Textauswahl aus der pdf.js-Textebene und rechnet sie je Seite in PDF-Rechtecke um.
 import type { Rect } from '../../../shared/annotations';
 import type { PageGeometry } from '../../engine/coords';
+import { glyphFractions } from './glyph-metrics';
 
 export interface SelectedRects {
   pageIndex: number;
@@ -60,7 +61,9 @@ export function rangeTextRects(
       const pageBox = page.pageDiv.getBoundingClientRect();
       const sx = geometry.width / pageBox.width;
       const sy = geometry.height / pageBox.height;
-      for (const box of Array.from(sub.getClientRects())) {
+      const boxes = Array.from(sub.getClientRects());
+      const exact = exactBox(node, start, end, boxes);
+      for (const box of exact ? [exact] : boxes) {
         if (box.width < 0.5 || box.height < 0.5) continue;
         const a = geometry.toPdf((box.left - pageBox.left) * sx, (box.top - pageBox.top) * sy);
         const b = geometry.toPdf((box.right - pageBox.left) * sx, (box.bottom - pageBox.top) * sy);
@@ -71,4 +74,18 @@ export function rangeTextRects(
     }
   }
   return [...byPage].map(([pageIndex, rects]) => ({ pageIndex, rects }));
+}
+
+// Waagrechte Grenzen eines Teilstücks nach den Zeichen im PDF statt nach der Ersatzschrift der Textebene
+// (glyph-metrics.ts). Nur für Textstücke von pdf.js; Live-Text setzt seine Wörter selbst passend.
+function exactBox(node: Text, start: number, end: number, boxes: DOMRect[]): DOMRect | null {
+  const span = node.parentElement;
+  if (!span || span.childNodes.length !== 1 || boxes.length !== 1) return null;
+  if (!span.parentElement?.matches('.textLayer:not([data-live-text])')) return null;
+  const fractions = glyphFractions(span, node.data, [start, end]);
+  if (!fractions) return null;
+  const [from = 0, to = 1] = fractions;
+  const whole = span.getBoundingClientRect();
+  const line = boxes[0] as DOMRect;
+  return new DOMRect(whole.left + from * whole.width, line.top, (to - from) * whole.width, line.height);
 }
