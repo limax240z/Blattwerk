@@ -1036,3 +1036,73 @@ test('Text über mehrere Zeilen ziehen: Die Auswahl springt nicht, auch mit Fuß
   expect(fromGap.length).toBeGreaterThan(300);
   await scan.close();
 });
+
+// Wählt mit der Maus genau text innerhalb eines Textstücks aus, so wie die Textebene die Buchstaben zeigt
+async function dragOverText(page: Page, text: string) {
+  const box = await page.locator('[data-page-number="1"] .textLayer span', { hasText: text }).first().evaluate((span, target) => {
+    const node = span.firstChild as Text;
+    const start = node.data.indexOf(target);
+    const range = document.createRange();
+    range.setStart(node, start);
+    range.setEnd(node, start + target.length);
+    const rect = range.getBoundingClientRect();
+    return { left: rect.left, right: rect.right, y: rect.top + rect.height / 2 };
+  }, text);
+  await drag(page, { x: box.left + 1, y: box.y }, { x: box.right - 1, y: box.y });
+}
+
+// Waagrechte Ausdehnung der ersten Hervorhebung einer gespeicherten Datei (PDF-Punkte)
+async function highlightSpan(file: string): Promise<[number, number]> {
+  const { PDFDocument, PDFName, PDFArray, PDFDict } = await import('@cantoo/pdf-lib');
+  const saved = await PDFDocument.load(readFileSync(file));
+  const highlight = saved.getPage(0).node.lookup(PDFName.of('Annots'), PDFArray).lookup(0, PDFDict);
+  const xs = highlight
+    .lookup(PDFName.of('QuadPoints'), PDFArray)
+    .asArray()
+    .map((value) => Number(value.toString()))
+    .filter((_, index) => index % 2 === 0);
+  return [Math.min(...xs), Math.max(...xs)];
+}
+
+const EMBEDDED_FONT = '/System/Library/Fonts/Supplemental/Verdana.ttf';
+
+test('Markieren deckt ganze Buchstaben ab, auch in eingebetteten Schriften', async () => {
+  test.skip(!existsSync(EMBEDDED_FONT), 'braucht die Schrift Verdana (macOS)');
+  const { PDFDocument } = await import('@cantoo/pdf-lib');
+  const fontkit = (await import('@cantoo/fontkit')).default;
+  const dir = mkdtempSync(path.join(tmpdir(), 'blattwerk-e2e-'));
+  tempDirs.push(dir);
+  const file = path.join(dir, 'schriften.pdf');
+  // Eingebettete Schrift mit anderen Buchstabenbreiten als die Ersatzschrift der Textebene
+  const doc = await PDFDocument.create();
+  doc.registerFontkit(fontkit);
+  const font = await doc.embedFont(readFileSync(EMBEDDED_FONT), { subset: true });
+  const pdfPage = doc.addPage([595.28, 841.89]);
+  const line = 'Das ist richtig. Der Fachkraeftemangel werde in Jahren groesser';
+  pdfPage.drawText(line, { x: 30, y: 700, size: 14, font });
+  writeFileSync(file, await doc.save());
+
+  const { page, app, close } = await launchApp([file], { userData: dir });
+  await waitForDocument(page, 1);
+  await page.getByTestId('sidebar-comments').click();
+  await page.getByTestId('highlight-button').click();
+  await expect(page.getByTestId('mark-toolbar')).toBeVisible();
+  // Beim Ziehen bleibt der Textzeiger, auch über der Abdeckung, die pdf.js dann über die Seite legt
+  const cursor = await page.locator('[data-page-number="1"] .textLayer').first().evaluate((layer) => {
+    layer.classList.add('selecting');
+    const value = getComputedStyle(layer.querySelector('.endOfContent') as Element).cursor;
+    layer.classList.remove('selecting');
+    return value;
+  });
+  expect(cursor).toBe('text');
+  // Ein Wort weit hinten im Textstück: Dort hat sich die Abweichung der Ersatzschrift aufsummiert
+  await dragOverText(page, 'Jahren');
+  await expect(cards(page)).toHaveCount(1);
+  await save(page, app);
+  const [start, end] = await highlightSpan(file);
+  const before = line.slice(0, line.indexOf('Jahren'));
+  expect(Math.abs(start - (30 + font.widthOfTextAtSize(before, 14)))).toBeLessThan(1);
+  expect(Math.abs(end - (30 + font.widthOfTextAtSize(before + 'Jahren', 14)))).toBeLessThan(1);
+
+  await close();
+});

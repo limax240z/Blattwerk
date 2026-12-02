@@ -104,6 +104,12 @@ input:is([type='radio'], [type='checkbox']):focus-visible {
 }
 
 /* Text im Dokument muss auswählbar bleiben, obwohl die Oberfläche es nicht ist. */
+/* Während des Auswählens deckt pdf.js die ganze Seite mit .endOfContent ab (damit die Auswahl nicht springt). Dort
+   bleibt der Textzeiger, sonst wechselte er beim Ziehen zum Pfeil (pdf.js setzt cursor: default). */
+.pdfViewer .textLayer.selecting .endOfContent {
+  cursor: text;
+}
+
 .pdfViewer .textLayer {
   user-select: text;
 }
