@@ -1122,10 +1122,15 @@ test('Zweimal über dieselbe Stelle markieren ergibt eine Markierung, gespeicher
   await page.getByTestId('sidebar-comments').click();
   await page.getByTestId('highlight-button').click();
   await expect(page.getByTestId('mark-toolbar')).toBeVisible();
-  await dragOverText(page, 'Testdokument');
+  // Die App hebt die Auswahl auf, sobald die Markierung angelegt ist: erst dann weiter (langsame Rechner in CI)
+  const marked = () => expect.poll(() => page.evaluate(() => window.getSelection()?.isCollapsed ?? true)).toBe(true);
+  // Beide Male in derselben Zeile des Fließtexts („Testdokument“ steht auch in der Überschrift)
+  await dragOverText(page, 'Testdokument für');
+  await marked();
   await expect(cards(page)).toHaveCount(1);
   // Teilweise über die erste: verschmilzt statt einer zweiten, dunkleren Lage
-  await dragOverText(page, 'dokument für');
+  await dragOverText(page, 'für Blattwerk');
+  await marked();
   await expect(cards(page)).toHaveCount(1);
   // Ein Schritt für Rückgängig: die erste Markierung ist wieder da, Wiederholen verschmilzt erneut
   await menuClick(app, 'edit.undo');
