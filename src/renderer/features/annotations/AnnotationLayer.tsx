@@ -12,7 +12,7 @@ import { useCertify } from '../certify/certify-store';
 import { useContentEditInput } from '../content-edit/hooks';
 import { FormEditOverlay } from '../form-edit/FormEditOverlay';
 import { useFormEditInput } from '../form-edit/hooks';
-import { addAnnotation, baseFields, hideDomAnnotations, updateAnnotation } from './controller';
+import { addAnnotation, addMarkup, baseFields, hideDomAnnotations, updateAnnotation } from './controller';
 import { css } from './AnnotationShape';
 import { createInk, createMarkup, createRedaction, MARKER_OPACITY, MARKER_WIDTH, simplifyPath } from './create';
 import { useLiveText } from '../live-text/useLiveText';
@@ -48,7 +48,8 @@ export function markupSelection(tabId: string, tool: Tool, geometryOf: (page: nu
     const quads = quadsFromRects(rects);
     if (quads.length === 0) continue;
     const base = baseFields(pageIndex);
-    addAnnotation(tabId, tool === 'redactText' ? createRedaction(base, [0, 0, 0, 0], quads, color) : createMarkup(base, tool as 'highlight', quads, color));
+    if (tool === 'redactText') addAnnotation(tabId, createRedaction(base, [0, 0, 0, 0], quads, color));
+    else addMarkup(tabId, createMarkup(base, tool as 'highlight', quads, color));
     created = true;
   }
   if (created) {

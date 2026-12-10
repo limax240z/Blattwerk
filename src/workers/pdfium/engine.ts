@@ -64,7 +64,11 @@ const NOTE_ICONS: Record<string, number> = {
 };
 
 // Annotationsflags (PDF 32000, Tabelle 165)
-const FLAG = { hidden: 2, print: 4, noZoom: 8, noRotate: 16 } as const;
+const FLAG = { hidden: 2, print: 4, noZoom: 8, noRotate: 16, readOnly: 64 } as const;
+// Text-Markierungen sind nur Farbe auf dem Text (Wunsch des Auftraggebers, 2026-12-10): In anderen Programmen öffnet ein
+// Klick darauf kein Kommentarfenster (ReadOnly: „reagiert nicht auf Mausklicks“, PDF 1.7, 12.5.3). Blattwerk liest das
+// Merkmal nicht und bearbeitet sie weiter.
+const TEXT_MARKUPS = new Set(['highlight', 'underline', 'strikeout', 'squiggly']);
 
 const SAVE_INCREMENTAL = 1;
 const SAVE_FULL = 2;
@@ -390,7 +394,10 @@ export class PdfiumEngine {
     if (a.kind !== 'stamp' && a.kind !== 'signature' && a.kind !== 'freetext') this.#setColor(annot, COLOR_TYPE.color, a.color);
     m.EPDFAnnot_SetOpacity(annot, byte(a.opacity));
     // Vorhandene Anmerkungen behalten ihre Merkmale (z. B. gesperrt, nicht drucken).
-    if (isNew) m.FPDFAnnot_SetFlags(annot, a.kind === 'note' ? FLAG.print | FLAG.noZoom | FLAG.noRotate : FLAG.print);
+    if (isNew) {
+      const flags = a.kind === 'note' ? FLAG.print | FLAG.noZoom | FLAG.noRotate : TEXT_MARKUPS.has(a.kind) ? FLAG.print | FLAG.readOnly : FLAG.print;
+      m.FPDFAnnot_SetFlags(annot, flags);
+    }
   }
 
   #setKindSpecific(doc: number, annot: number, a: Annotation, isNew: boolean): void {

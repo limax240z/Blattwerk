@@ -1111,3 +1111,42 @@ test('Markieren deckt ganze Buchstaben ab, auch in eingebetteten Schriften', asy
 
   await close();
 });
+
+test('Zweimal über dieselbe Stelle markieren ergibt eine Markierung, gespeichert ohne Kommentarfenster', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'blattwerk-e2e-'));
+  tempDirs.push(dir);
+  const file = path.join(dir, 'doppelt.pdf');
+  copyFileSync(fixture('text.pdf'), file);
+  const { page, app, close } = await launchApp([file], { userData: dir });
+  await waitForDocument(page, TEXT_PDF.pages);
+  await page.getByTestId('sidebar-comments').click();
+  await page.getByTestId('highlight-button').click();
+  await expect(page.getByTestId('mark-toolbar')).toBeVisible();
+  // Die App hebt die Auswahl auf, sobald die Markierung angelegt ist: erst dann weiter (langsame Rechner in CI)
+  const marked = () => expect.poll(() => page.evaluate(() => window.getSelection()?.isCollapsed ?? true)).toBe(true);
+  // Beide Male in derselben Zeile des Fließtexts („Testdokument“ steht auch in der Überschrift)
+  await dragOverText(page, 'Testdokument für');
+  await marked();
+  await expect(cards(page)).toHaveCount(1);
+  // Teilweise über die erste: verschmilzt statt einer zweiten, dunkleren Lage
+  await dragOverText(page, 'für Blattwerk');
+  await marked();
+  await expect(cards(page)).toHaveCount(1);
+  // Ein Schritt für Rückgängig: die erste Markierung ist wieder da, Wiederholen verschmilzt erneut
+  await menuClick(app, 'edit.undo');
+  await expect(cards(page)).toHaveCount(1);
+  await menuClick(app, 'edit.redo');
+  await expect(cards(page)).toHaveCount(1);
+  await save(page, app);
+  await close();
+
+  const { PDFDocument, PDFName, PDFArray, PDFDict, PDFNumber } = await import('@cantoo/pdf-lib');
+  const saved = await PDFDocument.load(readFileSync(file));
+  const annots = saved.getPage(0).node.lookup(PDFName.of('Annots'), PDFArray);
+  const highlights = Array.from({ length: annots.size() }, (_, index) => annots.lookup(index, PDFDict)).filter(
+    (annot) => annot.get(PDFName.of('Subtype'))?.toString() === '/Highlight',
+  );
+  expect(highlights).toHaveLength(1);
+  // Nur Farbe auf dem Text: drucken (4) und keine Reaktion auf Klicks (64), also kein Kommentarfenster in anderen Programmen
+  expect(highlights[0]?.lookup(PDFName.of('F'), PDFNumber).asNumber()).toBe(4 | 64);
+});

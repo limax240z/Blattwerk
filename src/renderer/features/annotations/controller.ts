@@ -2,12 +2,15 @@
 // Alle Änderungen laufen als umkehrbare Befehle über den Kommentar-Speicher.
 import type {
   Annotation,
+  MarkupAnnotation,
   Rect,
   Reply,
   ReviewStatus,
   StatusEntry,
 } from '../../../shared/annotations';
 import { toPdfDate } from '../../../shared/annotations';
+import { planMarkup } from '../../../shared/markup-merge';
+import { rectOfQuads } from './geometry';
 import { getRuntime } from '../../engine/runtime';
 import { useAnnotations, tabAnnotations, type Command } from '../../state/annotations-store';
 import { useHistory } from '../../state/history-store';
@@ -118,6 +121,34 @@ export function addAnnotation(tabId: string, annotation: Annotation): void {
   newAction(tabId);
   useAnnotations.getState().apply(tabId, { type: 'add', annotation });
   useAnnotations.getState().select(tabId, annotation.id);
+}
+
+// Neue Text-Markierung, verschmolzen mit berührten Markierungen derselben Art und Farbe; eine Hervorhebung in anderer
+// Farbe übermalt alte (shared/markup-merge.ts). Ein Schritt für Rückgängig. Alte Markierungen werden ersetzt, nicht
+// geändert: In gespeicherten Markierungen kann PDFium keine Vierecke hinzufügen.
+export function addMarkup(tabId: string, markup: MarkupAnnotation): void {
+  const tab = tabAnnotations(tabId);
+  if (!tab) return;
+  const onPage = tab.items.filter((a): a is MarkupAnnotation => a.pageIndex === markup.pageIndex && 'quads' in a && a.kind !== 'redact');
+  const plan = planMarkup(onPage, markup.kind, markup.color, markup.opacity, markup.quads);
+  if (plan.remove.length === 0) {
+    addAnnotation(tabId, markup);
+    return;
+  }
+  const removed = new Set(plan.remove.map((a) => a.id));
+  const removals: Command[] = tab.items
+    .map((annotation, index) => ({ annotation, index }))
+    .filter(({ annotation }) => removed.has(annotation.id))
+    .reverse()
+    .map(({ annotation, index }) => ({ type: 'remove', annotation, index }));
+  const kept: Command[] = plan.keep.map(({ from, quads }) => ({
+    type: 'add',
+    annotation: { ...from, id: newId(), ref: null, quads, rect: rectOfQuads(quads), modified: now() } as Annotation,
+  }));
+  const merged = { ...markup, quads: plan.quads, rect: rectOfQuads(plan.quads) };
+  newAction(tabId);
+  useAnnotations.getState().apply(tabId, { type: 'batch', commands: [...removals, ...kept, { type: 'add', annotation: merged }] });
+  useAnnotations.getState().select(tabId, merged.id);
 }
 
 // Mehrere auf einmal (ein Schritt für Rückgängig), z. B. alle Treffer von „Suchen und schwärzen“
