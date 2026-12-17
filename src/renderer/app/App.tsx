@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { installContextMenu } from '../features/context-menu/context-menu';
 import { trackPointerLight, watchEnergy } from '../components/glass/liquid-glass';
 import { useNativeGlass } from './native-glass';
 import { UpdateBanner } from '../features/update/UpdateBanner';
@@ -146,6 +147,7 @@ export function App() {
 
   useMenuStateSync();
   useGlobalKeys();
+  useEffect(installContextMenu, []);
   useFileDrop();
   useAnnotationSync();
 

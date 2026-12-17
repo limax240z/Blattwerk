@@ -6,6 +6,7 @@ import { goToPageReadable } from '../../engine/session';
 import type { TabState } from '../../state/documents-store';
 import { THUMB_WIDTH } from './thumbnail-cache';
 import styles from './Thumbnails.module.css';
+import { pageLabel } from '../../../shared/page-labels';
 
 const LABEL_HEIGHT = 22;
 const ITEM_PADDING = 16;
@@ -20,6 +21,7 @@ export function useThumbnail(runtime: DocumentRuntime, pageNumber: number, rotat
 const Thumbnail = memo(function Thumbnail({
   runtime,
   pageNumber,
+  name,
   rotation,
   aspect,
   current,
@@ -27,6 +29,8 @@ const Thumbnail = memo(function Thumbnail({
 }: {
   runtime: DocumentRuntime;
   pageNumber: number;
+  // Seitenname aus dem PDF (sonst die Nummer)
+  name: string;
   rotation: number;
   aspect: number;
   current: boolean;
@@ -43,7 +47,7 @@ const Thumbnail = memo(function Thumbnail({
   }, [entry, runtime, pageNumber, rotation]);
 
   const height = entry ? (THUMB_WIDTH * entry.height) / entry.width : THUMB_WIDTH * aspect;
-  const label = t('sidebar.thumbnail', { page: pageNumber });
+  const label = t('sidebar.thumbnail', { page: name });
 
   return (
     <button
@@ -59,7 +63,7 @@ const Thumbnail = memo(function Thumbnail({
       <span className={styles.frame} style={{ width: THUMB_WIDTH, height }}>
         {entry && <img src={entry.url} alt="" width={THUMB_WIDTH} height={height} draggable={false} />}
       </span>
-      <span className={styles.label}>{pageNumber}</span>
+      <span className={styles.label}>{name}</span>
     </button>
   );
 });
@@ -114,6 +118,7 @@ export function Thumbnails({ tab }: { tab: TabState }) {
             <Thumbnail
               runtime={runtime}
               pageNumber={item.index + 1}
+              name={pageLabel(tab.pageLabels, item.index + 1)}
               rotation={tab.rotation}
               aspect={aspect}
               current={item.index + 1 === tab.currentPage}

@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, type IpcMainInvokeEvent, type MenuItemConstructorOptions } from 'electron';
 import { randomUUID } from 'node:crypto';
 import { promises as fsp } from 'node:fs';
 import path from 'node:path';
@@ -44,6 +44,7 @@ import {
   renameTarget,
   sanitizeFileName,
   validateAuthorName,
+  validateContextMenu,
   validateGlassRegions,
   validateMenuState,
   validateNamedPdfs,
@@ -646,6 +647,27 @@ export function registerIpc(ctx: IpcContext): void {
 
   handle(IPC.settingsSetReadModeFullscreen, (_event, on: unknown) => (typeof on === 'boolean' ? ctx.setReadModeFullscreen(on) : ctx.getSettings()));
   handle(IPC.settingsSetCloseGaps, (_event, on: unknown) => (typeof on === 'boolean' ? ctx.setCloseGaps(on) : ctx.getSettings()));
+
+  // Rechtsklick (Menü des Systems): Der Renderer schickt die Punkte, hier erscheint das Menü am Zeiger.
+  handle(IPC.contextMenu, (event, raw: unknown) => {
+    const items = validateContextMenu(raw);
+    const win = windowOf(event);
+    if (!items || !win) return null;
+    return new Promise<string | null>((resolve) => {
+      const template: MenuItemConstructorOptions[] = items.map((item) => {
+        if ('type' in item) return { type: 'separator' };
+        if ('role' in item) return { role: item.role, label: item.label, enabled: item.enabled !== false };
+        return {
+          label: item.label.replaceAll('&', '&&'),
+          enabled: item.enabled !== false,
+          ...(item.accelerator ? { accelerator: item.accelerator, registerAccelerator: false } : {}),
+          click: () => resolve(item.id),
+        };
+      });
+      // Der Klick kommt unter macOS erst nach dem Schließen; kurz warten, sonst gälte jede Wahl als abgebrochen
+      Menu.buildFromTemplate(template).popup({ window: win, callback: () => setTimeout(() => resolve(null), 250) });
+    });
+  });
 
   handle(IPC.openExternal, (event, url: unknown) => {
     if (typeof url !== 'string') return false;

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { MAX_READ_CHUNK } from '../../src/shared/ipc';
 import {
   renameTarget,
+  validateContextMenu,
   isAllowedExternalUrl,
   isFileId,
   isSafeLocalPath,
@@ -229,5 +230,24 @@ describe('renameTarget', () => {
     expect(renameTarget('   ')).toBeNull();
     expect(renameTarget('.pdf')).toBeNull();
     expect(renameTarget(5)).toBeNull();
+  });
+});
+
+describe('Rechtsklick-Menü vom Renderer', () => {
+  it('nimmt Punkte, Trennlinien und erlaubte Rollen an', () => {
+    expect(validateContextMenu([{ id: 'nav.nextPage', label: 'Nächste Seite', accelerator: 'Right' }, { type: 'separator' }, { role: 'copy', label: 'Kopieren' }])).toEqual([
+      { id: 'nav.nextPage', label: 'Nächste Seite', accelerator: 'Right' },
+      { type: 'separator' },
+      { role: 'copy', label: 'Kopieren' },
+    ]);
+  });
+
+  it('lehnt Unbekanntes, Leeres und zu Langes ab', () => {
+    expect(validateContextMenu([])).toBeNull();
+    expect(validateContextMenu([{ role: 'quit', label: 'Beenden' }])).toBeNull();
+    expect(validateContextMenu([{ id: '', label: 'x' }])).toBeNull();
+    expect(validateContextMenu([{ id: 'a', label: 'x'.repeat(201) }])).toBeNull();
+    expect(validateContextMenu(Array.from({ length: 41 }, () => ({ type: 'separator' })))).toBeNull();
+    expect(validateContextMenu('kaputt')).toBeNull();
   });
 });

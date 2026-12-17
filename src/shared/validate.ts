@@ -5,6 +5,9 @@ import {
   MAX_READ_CHUNK,
   MAX_SIGNATURE_BYTES,
   MAX_SIGNATURE_SIDE,
+  CONTEXT_MENU_ROLES,
+  type ContextMenuItem,
+  type ContextMenuRole,
   type GlassRegion,
   type MenuState,
   type NamedBytes,
@@ -267,4 +270,32 @@ export function validateTabDragHoverState(value: unknown): TabDragHoverState | n
   if (typeof value !== 'object' || value === null) return null;
   const v = value as Record<string, unknown>;
   return typeof v.overBar === 'boolean' && isNonNegativeInt(v.index) && v.index <= 10_000 ? { overBar: v.overBar, index: v.index } : null;
+}
+
+// Rechtsklick-Menü: höchstens 40 Punkte mit kurzen Texten; Kürzel nur zur Anzeige
+const MAX_CONTEXT_ITEMS = 40;
+const isShortText = (value: unknown, max: number): value is string => typeof value === 'string' && value.length > 0 && value.length <= max;
+
+export function validateContextMenu(value: unknown): ContextMenuItem[] | null {
+  if (!Array.isArray(value) || value.length === 0 || value.length > MAX_CONTEXT_ITEMS) return null;
+  const items: ContextMenuItem[] = [];
+  for (const raw of value as unknown[]) {
+    if (typeof raw !== 'object' || raw === null) return null;
+    const item = raw as Record<string, unknown>;
+    if (item.type === 'separator') {
+      items.push({ type: 'separator' });
+      continue;
+    }
+    if (!isShortText(item.label, 200)) return null;
+    const enabled = item.enabled === undefined ? undefined : item.enabled === true;
+    if (item.role !== undefined) {
+      if (!(CONTEXT_MENU_ROLES as readonly unknown[]).includes(item.role)) return null;
+      items.push({ role: item.role as ContextMenuRole, label: item.label, ...(enabled === undefined ? {} : { enabled }) });
+      continue;
+    }
+    if (!isShortText(item.id, 100)) return null;
+    if (item.accelerator !== undefined && !isShortText(item.accelerator, 40)) return null;
+    items.push({ id: item.id, label: item.label, ...(enabled === undefined ? {} : { enabled }), ...(item.accelerator === undefined ? {} : { accelerator: item.accelerator as string }) });
+  }
+  return items;
 }

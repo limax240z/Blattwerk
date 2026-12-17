@@ -304,6 +304,7 @@
     "nextPage": "Nächste Seite",
     "pageNumber": "Seitenzahl",
     "pageOf": "von {{count}}",
+    "pageOfNamed": "({{page}} von {{count}})",
     "zoomIn": "Vergrößern",
     "zoomOut": "Verkleinern",
     "zoomSelect": "Zoomstufe",
@@ -440,7 +441,9 @@
     "label": "Seite (1 bis {{count}})",
     "ok": "Gehe zu",
     "cancel": "Abbrechen",
-    "invalid": "Bitte gib eine Zahl von 1 bis {{count}} ein."
+    "invalid": "Bitte gib eine Zahl von 1 bis {{count}} ein.",
+    "labelNamed": "Seitenname oder Nummer (1 bis {{count}})",
+    "invalidNamed": "Keine Seite mit diesem Namen. Gib einen Seitennamen oder eine Zahl von 1 bis {{count}} ein."
   },
   "drop": {
     "message": "PDF hier ablegen zum Öffnen"
@@ -528,7 +531,11 @@
       "date": "Datum und Uhrzeit darunter",
       "name": "Meinen Namen darunter",
       "color": "Farbe",
-      "colors": { "green": "Grün", "red": "Rot", "blue": "Blau" },
+      "colors": {
+        "green": "Grün",
+        "red": "Rot",
+        "blue": "Blau"
+      },
       "cancel": "Abbrechen",
       "ok": "Stempel wählen"
     },
@@ -1601,5 +1608,19 @@
       "upper": "A. B. C.",
       "roman": "i. ii. iii."
     }
+  },
+  "contextMenu": {
+    "copy": "Kopieren",
+    "cut": "Ausschneiden",
+    "paste": "Einsetzen",
+    "selectAll": "Alles auswählen",
+    "highlight": "Hervorheben",
+    "underline": "Unterstreichen",
+    "strikeout": "Durchstreichen",
+    "deleteComment": "Kommentar löschen",
+    "rotatePageClockwise": "Seite im Uhrzeigersinn drehen",
+    "rotatePageCounterClockwise": "Seite gegen den Uhrzeigersinn drehen",
+    "deletePage": "Seite löschen",
+    "rotateView": "Ansicht drehen"
   }
 }

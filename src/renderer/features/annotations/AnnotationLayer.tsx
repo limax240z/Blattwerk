@@ -62,7 +62,7 @@ export function markupSelection(tabId: string, tool: Tool, geometryOf: (page: nu
 }
 
 // Textmarkierung (Hervorheben, Unterstreichen, Durchstreichen) an einem Bildschirmpunkt; die oberste gewinnt
-function markupAt(tabId: string, container: HTMLElement, clientX: number, clientY: number): string | null {
+export function markupAt(tabId: string, container: HTMLElement, clientX: number, clientY: number): string | null {
   const items = useAnnotations.getState().tabs[tabId]?.items ?? [];
   for (const svg of container.querySelectorAll<SVGSVGElement>('[data-annotation-overlay]')) {
     const box = svg.getBoundingClientRect();

@@ -48,6 +48,7 @@ import { openTemporary, startLoading } from './document-loader';
 import { checkSignatures, cleanDocument, compressDocument, findCleanable, fixAccessibility, PdfiumClientError, processDocument, protectDocument, readSecurity, redactDocument, signWithCertificate } from './pdfium-client';
 import { pdfjs } from './pdfjs';
 import { createRuntime, destroyRuntime, dispatchFind, getRuntime, rememberScroll, setRuntimeDocument } from './runtime';
+import { usefulLabels } from '../../shared/page-labels';
 
 // Warteschlange für Kennwortabfragen je Tab (pdf.js ruft den Rückruf, bevor das Dokument geöffnet ist).
 const passwordCallbacks = new Map<string, (password: string) => void>();
@@ -113,9 +114,10 @@ async function loadIntoTab(tabId: string, file: FileInfo, knownPassword: string 
     if (getRuntime(tabId) !== runtime) return;
     runtime.password = enteredPasswords.get(tabId) ?? knownPassword;
     setRuntimeDocument(runtime, pdf);
-    const [metadata, permissions] = await Promise.all([
+    const [metadata, permissions, labels] = await Promise.all([
       pdf.getMetadata().catch(() => null),
       pdf.getPermissions().catch(() => null),
+      pdf.getPageLabels().catch(() => null),
     ]);
     // pdf.js meldet die Einschränkungen auch, wenn das Dokument mit dem Berechtigungskennwort geöffnet wurde. Dann
     // gelten sie nicht (PDFium unterscheidet das).
@@ -127,6 +129,7 @@ async function loadIntoTab(tabId: string, file: FileInfo, knownPassword: string 
     useDocuments.getState().updateTab(tabId, {
       status: 'ready',
       pageCount: pdf.numPages,
+      pageLabels: usefulLabels(labels, pdf.numPages),
       title,
       canPrint: full || permissions.has(pdfjs.PermissionFlag.PRINT),
       canAnnotate: full || permissions.has(pdfjs.PermissionFlag.MODIFY_ANNOTATIONS),
@@ -367,6 +370,8 @@ export async function handleCloseRequest(): Promise<void> {
 // Lädt einen Tab nach dem Speichern aus der neuen Datei; Seite, Zoom und Ansicht bleiben erhalten.
 async function reloadTab(tabId: string, file: FileInfo): Promise<void> {
   const password = getRuntime(tabId)?.password ?? null;
+  // Nach dem Speichern genau an derselben Stelle weiter, nicht am Anfang der Seite (gleiche Seiten, gleicher Zoom)
+  rememberScroll(tabId);
   destroyRuntime(tabId);
   useAnnotations.getState().init(tabId);
   useHistory.getState().reset(tabId);

@@ -38,6 +38,7 @@ import { isPresetScaleValue, parsePercentInput, scaleToPercent, ZOOM_MENU_PERCEN
 import { useActiveTab, type TabState } from '../state/documents-store';
 import { useUi } from '../state/ui-store';
 import styles from './Toolbar.module.css';
+import { pageFromInput, pageLabel } from '../../shared/page-labels';
 
 // Knopfgruppe als Liquid-Glass-Kapsel
 function GlassGroup({ children }: { children: ReactNode }) {
@@ -53,12 +54,14 @@ function PageInput({ tab }: { tab: TabState }) {
   const { t } = useTranslation();
   // Während der Eingabe zeigt das Feld den Entwurf, sonst die aktuelle Seite.
   const [draft, setDraft] = useState<string | null>(null);
-  const value = draft ?? String(tab.currentPage);
+  const value = draft ?? pageLabel(tab.pageLabels, tab.currentPage);
 
   const commit = () => {
     if (draft !== null) {
-      const page = Number.parseInt(draft, 10);
-      if (Number.isFinite(page)) goToPage(tab, page);
+      const page = pageFromInput(draft, tab.pageLabels, tab.pageCount);
+      // Zu große Zahlen führen wie bisher zur letzten Seite
+      if (page !== null) goToPage(tab, page);
+      else if (/^\s*\d+\s*$/.test(draft)) goToPage(tab, Number.parseInt(draft, 10));
     }
     setDraft(null);
   };
@@ -84,7 +87,7 @@ function PageInput({ tab }: { tab: TabState }) {
         className={styles.pageInput}
         aria-label={t('toolbar.pageNumber')}
         data-testid="page-input"
-        inputMode="numeric"
+        inputMode={tab.pageLabels ? 'text' : 'numeric'}
         value={value}
         onChange={(event) => setDraft(event.target.value)}
         onBlur={commit}
@@ -92,7 +95,7 @@ function PageInput({ tab }: { tab: TabState }) {
         onFocus={(event) => event.currentTarget.select()}
       />
       <span className={styles.pageCount} data-testid="page-count">
-        {t('toolbar.pageOf', { count: tab.pageCount })}
+        {tab.pageLabels ? t('toolbar.pageOfNamed', { page: tab.currentPage, count: tab.pageCount }) : t('toolbar.pageOf', { count: tab.pageCount })}
       </span>
     </span>
   );
