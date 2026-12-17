@@ -217,11 +217,14 @@ describe('Umbenennen und Verschieben geöffneter Dokumente', () => {
     });
     const opened = await registry.open(original, 1);
     if (!opened.ok) throw new Error('nicht geöffnet');
+    // FSEvents (macOS) beobachtet erst kurz nach dem Start; ein Umbenennen in derselben Millisekunde ginge verloren.
+    // Auf dem langsamen Intel-Mac von CI reichten 4 s Wartezeit nicht immer.
+    await new Promise((resolve) => setTimeout(resolve, 500));
     const { rename } = await import('node:fs/promises');
     await rename(original, path.join(dir, 'im Finder umbenannt.pdf'));
-    expect(await Promise.race([seen, new Promise((resolve) => setTimeout(() => resolve('zu langsam'), 4000))])).toBe('im Finder umbenannt.pdf');
+    expect(await Promise.race([seen, new Promise((resolve) => setTimeout(() => resolve('zu langsam'), 10_000))])).toBe('im Finder umbenannt.pdf');
     await registry.closeAllOwnedBy(1);
-  });
+  }, 15_000);
 
   it('benennt in der App um, lehnt vergebene Namen ab', async () => {
     const original = path.join(dir, 'brief.pdf');
