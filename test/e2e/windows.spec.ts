@@ -224,8 +224,18 @@ test('ein Dokument öffnet wieder dort, wo sein Fenster zuletzt lag', async () =
   const formBounds = { x: 880, y: 60, width: 800, height: 640 };
   await setBounds(first.app, 'text.pdf', textBounds);
   await setBounds(first.app, 'formular.pdf', formBounds);
-  // Gespeichert wird kurz nach dem Verschieben und beim Schließen
-  await first.page.waitForTimeout(800);
+  // Gespeichert wird kurz nach dem Verschieben und beim Schließen. Auf dem langsamen CI-Rechner (Windows) reichten feste
+  // 800 ms nicht immer: warten, bis beide Lagen in der Datei stehen.
+  const stored = () => {
+    try {
+      const data = JSON.parse(readFileSync(path.join(dir, 'window-positions.json'), 'utf8')) as { entries: Array<{ bounds: typeof textBounds }> };
+      const same = (a: typeof textBounds, b: typeof textBounds) => a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
+      return [textBounds, formBounds].every((b) => data.entries.some((e) => same(e.bounds, b)));
+    } catch {
+      return false;
+    }
+  };
+  await expect.poll(stored, { timeout: 10_000 }).toBe(true);
   await first.app.close();
 
   const second = await launchApp([textFile, formFile], { userData: dir });

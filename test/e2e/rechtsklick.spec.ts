@@ -66,9 +66,15 @@ test('Rechtsklick auf ausgewählten Text: Kopieren und Markieren, danach Komment
   const [second] = await shownMenus(app);
   expect(second?.[0]).toBe('Kommentar löschen');
   // Gelöscht: an derselben Stelle gibt es nichts mehr zu löschen
-  await answerMenu(app, null);
-  await page.mouse.click(at.x, at.y, { button: 'right' });
-  await expect.poll(async () => (await shownMenus(app))[0]?.[0]).toBe('Vorherige Seite');
+  // Die Wahl kommt über IPC zurück; erst danach ist gelöscht. Deshalb jedes Mal neu klicken und nachsehen.
+  await expect
+    .poll(async () => {
+      await answerMenu(app, null);
+      await page.mouse.click(at.x, at.y, { button: 'right' });
+      await page.waitForTimeout(100);
+      return (await shownMenus(app))[0]?.[0];
+    })
+    .toBe('Vorherige Seite');
   await close();
 });
 
@@ -150,7 +156,10 @@ test('Nach dem Speichern bleibt die Ansicht an derselben Stelle', async () => {
   });
   const before = await container.evaluate((el) => el.scrollTop);
   await answerMenu(app, 'Hervorheben');
-  const at = await page.locator('[data-page-number="3"] .textLayer span').nth(2).evaluate((span) => {
+  // Die Textebene von Seite 3 entsteht erst nach dem Scrollen
+  const line = page.locator('[data-page-number="3"] .textLayer span').nth(2);
+  await expect(line).toBeVisible();
+  const at = await line.evaluate((span) => {
     const range = document.createRange();
     range.selectNodeContents(span);
     window.getSelection()?.removeAllRanges();
