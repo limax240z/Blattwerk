@@ -228,6 +228,30 @@ describe('PDFium-Engine: Kommentare speichern', () => {
     expect(updated?.rect.map(Math.round)).toEqual([260, 460, 360, 530]);
   });
 
+  it('Markierungen ohne Notiz sind klickfest (ReadOnly), mit Notiz bleiben sie anklickbar', async () => {
+    const original = new Uint8Array(readFileSync(fixture('text.pdf')));
+    const quads: [[{ x: number; y: number }, { x: number; y: number }, { x: number; y: number }, { x: number; y: number }]] = [
+      [{ x: 56, y: 716 }, { x: 300, y: 716 }, { x: 56, y: 700 }, { x: 300, y: 700 }],
+    ];
+    const plain: Annotation = { ...base, id: 'hl-plain', kind: 'highlight', rect: [56, 700, 300, 716], color: { r: 1, g: 0.9, b: 0 }, contents: '', quads };
+    const noted: Annotation = { ...plain, id: 'hl-note', rect: [56, 600, 300, 616], contents: 'Notiz', quads: [[{ x: 56, y: 616 }, { x: 300, y: 616 }, { x: 56, y: 600 }, { x: 300, y: 600 }]] };
+    const first = engine.applyAndSave(original, null, allNew([plain, noted]), { incremental: true, now: NOW });
+    const flags = async (bytes: Uint8Array) =>
+      (await annotationDicts(bytes)).filter((d) => subtypeOf(d) === '/Highlight').map((d) => Number(d.lookup(PDFName.of('F'))?.toString()));
+    expect(await flags(first)).toEqual([68, 4]);
+
+    // Nachträglich eine Notiz an die klickfeste: Sie wird wieder anklickbar
+    const saved = (await pdfjsAnnotations(first)).find((a) => a.subtype === 'Highlight' && !a.contentsObj?.str);
+    if (!saved) throw new Error('Testvoraussetzung fehlt');
+    const second = engine.applyAndSave(
+      first,
+      null,
+      { upserts: [{ annotation: { ...plain, ref: saved.id, contents: 'später' }, appearance: false }], deletions: [] },
+      { incremental: true, now: NOW },
+    );
+    expect(await flags(second)).toEqual([4, 4]);
+  });
+
   it('ersetzt formatierten Text (/RC) und behält die Merkmale vorhandener Kommentare', async () => {
     // Notiz, wie Acrobat sie anlegt: Text zusätzlich als /RC, gesperrt (Flag 128) und druckbar (4)
     const doc = await PDFDocument.load(readFileSync(fixture('text.pdf')));

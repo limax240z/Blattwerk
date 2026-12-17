@@ -9,7 +9,7 @@ import type {
   StatusEntry,
 } from '../../../shared/annotations';
 import { toPdfDate } from '../../../shared/annotations';
-import { planMarkup } from '../../../shared/markup-merge';
+import { carryNotes, planMarkup } from '../../../shared/markup-merge';
 import { rectOfQuads } from './geometry';
 import { getRuntime } from '../../engine/runtime';
 import { useAnnotations, tabAnnotations, type Command } from '../../state/annotations-store';
@@ -141,11 +141,12 @@ export function addMarkup(tabId: string, markup: MarkupAnnotation): void {
     .filter(({ annotation }) => removed.has(annotation.id))
     .reverse()
     .map(({ annotation, index }) => ({ type: 'remove', annotation, index }));
-  const kept: Command[] = plan.keep.map(({ from, quads }) => ({
+  const notes = carryNotes(markup, plan);
+  const kept: Command[] = plan.keep.map(({ from, quads }, index) => ({
     type: 'add',
-    annotation: { ...from, id: newId(), ref: null, quads, rect: rectOfQuads(quads), modified: now() } as Annotation,
+    annotation: { ...from, ...notes.keep[index], id: newId(), ref: null, quads, rect: rectOfQuads(quads), modified: now() } as Annotation,
   }));
-  const merged = { ...markup, quads: plan.quads, rect: rectOfQuads(plan.quads) };
+  const merged = { ...markup, ...notes.merged, quads: plan.quads, rect: rectOfQuads(plan.quads) };
   newAction(tabId);
   useAnnotations.getState().apply(tabId, { type: 'batch', commands: [...removals, ...kept, { type: 'add', annotation: merged }] });
   useAnnotations.getState().select(tabId, merged.id);

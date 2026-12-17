@@ -69,6 +69,7 @@ const FLAG = { hidden: 2, print: 4, noZoom: 8, noRotate: 16, readOnly: 64 } as c
 // Klick darauf kein Kommentarfenster (ReadOnly: „reagiert nicht auf Mausklicks“, PDF 1.7, 12.5.3). Blattwerk liest das
 // Merkmal nicht und bearbeitet sie weiter.
 const TEXT_MARKUPS = new Set(['highlight', 'underline', 'strikeout', 'squiggly']);
+const hasNote = (a: Annotation) => a.contents.trim() !== '' || a.replies.length > 0;
 
 const SAVE_INCREMENTAL = 1;
 const SAVE_FULL = 2;
@@ -394,9 +395,14 @@ export class PdfiumEngine {
     if (a.kind !== 'stamp' && a.kind !== 'signature' && a.kind !== 'freetext') this.#setColor(annot, COLOR_TYPE.color, a.color);
     m.EPDFAnnot_SetOpacity(annot, byte(a.opacity));
     // Vorhandene Anmerkungen behalten ihre Merkmale (z. B. gesperrt, nicht drucken).
+    // Eine Markierung mit Notiz oder Antworten bleibt anklickbar, sonst zeigen andere Programme die Notiz nicht.
+    const plainMarkup = TEXT_MARKUPS.has(a.kind) && !hasNote(a);
     if (isNew) {
-      const flags = a.kind === 'note' ? FLAG.print | FLAG.noZoom | FLAG.noRotate : TEXT_MARKUPS.has(a.kind) ? FLAG.print | FLAG.readOnly : FLAG.print;
+      const flags = a.kind === 'note' ? FLAG.print | FLAG.noZoom | FLAG.noRotate : plainMarkup ? FLAG.print | FLAG.readOnly : FLAG.print;
       m.FPDFAnnot_SetFlags(annot, flags);
+    } else if (TEXT_MARKUPS.has(a.kind) && !plainMarkup) {
+      const flags = m.FPDFAnnot_GetFlags(annot);
+      if (flags & FLAG.readOnly) m.FPDFAnnot_SetFlags(annot, flags & ~FLAG.readOnly);
     }
   }
 

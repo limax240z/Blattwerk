@@ -113,3 +113,30 @@ export function planMarkup(existing: MarkupAnnotation[], kind: MarkupAnnotation[
   }
   return { quads: remove.length === 0 ? quads : union(merged).map(quadOf), remove, keep };
 }
+
+// Notizen, Antworten und Status alter Markierungen gehen beim Verschmelzen oder Übermalen nicht verloren: Die neue
+// Markierung übernimmt sie von den verschmolzenen und ganz übermalten, ein sichtbarer Rest behält seine eigenen.
+// Antworten und Status werden neu angelegt (ref null), weil die alten mit ihrer Markierung aus der Datei verschwinden.
+type Notes = Pick<MarkupAnnotation, 'contents' | 'replies' | 'statuses'>;
+
+function detached(a: Notes): Notes {
+  return {
+    contents: a.contents,
+    replies: a.replies.map((reply) => ({ ...reply, ref: null })),
+    statuses: a.statuses.map((status) => ({ ...status, ref: null })),
+  };
+}
+
+export function carryNotes(markup: Notes, plan: MarkupPlan): { merged: Notes; keep: Notes[] } {
+  const keptIds = new Set(plan.keep.map(({ from }) => from.id));
+  const sources = [markup, ...plan.remove.filter((old) => !keptIds.has(old.id)).map(detached)];
+  const merged: Notes = {
+    contents: sources
+      .map((source) => source.contents.trim())
+      .filter((text, index, all) => text !== '' && all.indexOf(text) === index)
+      .join('\n\n'),
+    replies: sources.flatMap((source) => source.replies),
+    statuses: sources.flatMap((source) => source.statuses).sort((a, b) => a.modified.localeCompare(b.modified)),
+  };
+  return { merged, keep: plan.keep.map(({ from }) => detached(from)) };
+}

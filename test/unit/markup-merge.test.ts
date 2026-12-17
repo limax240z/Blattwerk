@@ -1,7 +1,7 @@
 // Markieren über schon Markiertes: verschmelzen statt übereinanderlegen (keine dunkleren Stellen)
 import { describe, expect, it } from 'vitest';
 import type { MarkupAnnotation, Quad, Rgb } from '../../src/shared/annotations';
-import { planMarkup } from '../../src/shared/markup-merge';
+import { carryNotes, planMarkup } from '../../src/shared/markup-merge';
 
 const YELLOW: Rgb = { r: 1, g: 0.86, b: 0.2 };
 const GREEN: Rgb = { r: 0.4, g: 0.9, b: 0.4 };
@@ -54,5 +54,42 @@ describe('Markieren über schon Markiertes', () => {
     expect(plan.remove).toEqual([]);
     expect(plan.keep).toEqual([]);
     expect(spans(plan.quads)).toEqual([[120, 200]]);
+  });
+});
+
+describe('Notizen beim Verschmelzen', () => {
+  const reply = { id: 'r1', ref: '12R', author: 'A', contents: 'Antwort', modified: 'D:2' };
+  const status = { id: 's1', ref: '13R', author: 'A', status: 'Accepted', modified: 'D:1' } as MarkupAnnotation['statuses'][number];
+
+  it('gleiche Farbe: Notiz, Antworten und Status gehen auf die neue Markierung über', () => {
+    const old = { ...markup('a', [quad(100, 160)]), contents: 'Wichtig', replies: [reply], statuses: [status] };
+    const plan = planMarkup([old], 'highlight', YELLOW, 1, [quad(140, 220)]);
+    const { merged } = carryNotes(markup('neu', []), plan);
+    expect(merged.contents).toBe('Wichtig');
+    expect(merged.replies).toEqual([{ ...reply, ref: null }]);
+    expect(merged.statuses).toEqual([{ ...status, ref: null }]);
+  });
+
+  it('mehrere Notizen werden verbunden, gleiche nur einmal', () => {
+    const a = { ...markup('a', [quad(100, 160)]), contents: 'Eins' };
+    const b = { ...markup('b', [quad(200, 260)]), contents: 'Eins' };
+    const c = { ...markup('c', [quad(300, 360)]), contents: 'Zwei' };
+    const plan = planMarkup([a, b, c], 'highlight', YELLOW, 1, [quad(150, 310)]);
+    expect(carryNotes(markup('neu', []), plan).merged.contents).toBe('Eins\n\nZwei');
+  });
+
+  it('andere Farbe: der sichtbare Rest behält seine Notiz, die neue bekommt sie nicht', () => {
+    const old = { ...markup('a', [quad(100, 300)]), contents: 'Rest', replies: [reply] };
+    const plan = planMarkup([old], 'highlight', GREEN, 1, [quad(150, 200)]);
+    const notes = carryNotes(markup('neu', []), plan);
+    expect(notes.merged.contents).toBe('');
+    expect(notes.keep).toEqual([{ contents: 'Rest', replies: [{ ...reply, ref: null }], statuses: [] }]);
+  });
+
+  it('andere Farbe, ganz übermalt: die Notiz wandert zur neuen Markierung', () => {
+    const old = { ...markup('a', [quad(150, 200)]), contents: 'Weg?' };
+    const plan = planMarkup([old], 'highlight', GREEN, 1, [quad(140, 210)]);
+    expect(plan.keep).toEqual([]);
+    expect(carryNotes(markup('neu', []), plan).merged.contents).toBe('Weg?');
   });
 });
