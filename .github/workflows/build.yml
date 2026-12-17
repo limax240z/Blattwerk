@@ -33,10 +33,11 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      # Nur unter Windows: Homebrew baut für Intel-Macs seit 2026-09 keine fertigen Pakete mehr und übersetzt qpdf samt
+      # cmake dann selbst (fast 30 Minuten, scheiterte am 2026-12-17). Die Tests überspringen qpdf, wenn es fehlt.
       - name: qpdf für die Ausgabeprüfung installieren
-        shell: bash
-        run: |
-          if [ "$RUNNER_OS" = "macOS" ]; then brew install qpdf; else choco install qpdf --no-progress -y; fi
+        if: runner.os == 'Windows'
+        run: choco install qpdf --no-progress -y
       - run: npm run typecheck
       - run: npm run lint
       - run: npm run licenses
