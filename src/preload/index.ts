@@ -96,6 +96,7 @@ const api: BlattwerkApi = {
   setAuthorName: (name) => ipcRenderer.invoke(IPC.settingsSetAuthor, name),
   setReadModeFullscreen: (on) => ipcRenderer.invoke(IPC.settingsSetReadModeFullscreen, on),
   setCloseGaps: (on) => ipcRenderer.invoke(IPC.settingsSetCloseGaps, on),
+  contextMenu: (items) => ipcRenderer.invoke(IPC.contextMenu, items),
   confirmClose: () => ipcRenderer.send(IPC.closeConfirmed),
   cancelClose: () => ipcRenderer.send(IPC.closeCancelled),
   closeWindow: () => ipcRenderer.send(IPC.closeWindow),

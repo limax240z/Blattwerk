@@ -642,6 +642,8 @@ export function createIosApi(): BlattwerkApi {
       return appSettings();
     },
     setReadModeFullscreen: appSettings,
+    // iPadOS hat kein Rechtsklick-Menü dieser Art (lange drücken wählt Text aus)
+    contextMenu: async () => null,
     setCloseGaps: async (on) => {
       await updateSettings({ closeGaps: on === true });
       return appSettings();

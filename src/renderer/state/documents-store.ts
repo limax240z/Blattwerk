@@ -32,6 +32,8 @@ export interface TabState {
   errorDetail: string | null;
   title: string | null;
   pageCount: number;
+  // Eigene Seitennamen des PDFs (siehe shared/page-labels.ts), null = Seiten heißen 1, 2, 3 …
+  pageLabels: string[] | null;
   currentPage: number;
   scale: number;
   scaleValue: string;
@@ -110,6 +112,7 @@ export const useDocuments = create<DocumentsState>((set) => ({
           errorDetail: null,
           title: null,
           pageCount: 0,
+          pageLabels: null,
           currentPage: 1,
           scale: 1,
           scaleValue: 'auto',

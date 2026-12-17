@@ -79,7 +79,10 @@
 }
 
 .pageInput {
-  width: 44px;
+  /* wächst mit langen Seitennamen („xviii“, „A-12“) */
+  field-sizing: content;
+  min-width: 44px;
+  max-width: 96px;
   height: 26px;
   padding: 0 4px;
   border: none;

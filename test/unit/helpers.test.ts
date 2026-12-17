@@ -2,7 +2,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { CONTENT_SECURITY_POLICY, isAllowedRequestUrl, resolveAppPath } from '../../src/main/protocol-paths';
 import { readChunked } from '../../src/renderer/engine/file-reader';
-import { parsePageNumber } from '../../src/renderer/features/goto/page-number';
+import { pageFromInput, pageLabel, usefulLabels } from '../../src/shared/page-labels';
 import {
   deniedPermissions,
   describePageSize,
@@ -127,11 +127,30 @@ describe('Seitenanzeige', () => {
 
 describe('Seitenzahl-Eingabe', () => {
   it('prüft den Bereich', () => {
-    expect(parsePageNumber('5', 12)).toBe(5);
-    expect(parsePageNumber(' 12 ', 12)).toBe(12);
-    expect(parsePageNumber('13', 12)).toBeNull();
-    expect(parsePageNumber('0', 12)).toBeNull();
-    expect(parsePageNumber('3a', 12)).toBeNull();
+    expect(pageFromInput('5', null, 12)).toBe(5);
+    expect(pageFromInput(' 12 ', null, 12)).toBe(12);
+    expect(pageFromInput('13', null, 12)).toBeNull();
+    expect(pageFromInput('0', null, 12)).toBeNull();
+    expect(pageFromInput('3a', null, 12)).toBeNull();
+  });
+
+  it('Seitennamen aus dem PDF: Name zuerst, sonst die laufende Nummer', () => {
+    const labels = usefulLabels(['i', 'ii', 'iii', '1', '2', 'A-1'], 6);
+    expect(labels).not.toBeNull();
+    expect(pageFromInput('ii', labels, 6)).toBe(2);
+    expect(pageFromInput('II', labels, 6)).toBe(2);
+    expect(pageFromInput('1', labels, 6)).toBe(4);
+    expect(pageFromInput('6', labels, 6)).toBe(6);
+    expect(pageFromInput('a-1', labels, 6)).toBe(6);
+    expect(pageFromInput('iv', labels, 6)).toBeNull();
+    expect(pageLabel(labels, 3)).toBe('iii');
+    expect(pageLabel(null, 3)).toBe('3');
+  });
+
+  it('Namen, die nur 1, 2, 3 zählen, gelten als keine', () => {
+    expect(usefulLabels(['1', '2', '3'], 3)).toBeNull();
+    expect(usefulLabels(null, 3)).toBeNull();
+    expect(usefulLabels(['a', 'b'], 3)).toBeNull();
   });
 });
 

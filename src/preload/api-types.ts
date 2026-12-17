@@ -8,6 +8,7 @@ import type {
   GlassRegion,
   AppInfo,
   AppSettings,
+  ContextMenuItem,
   ExportFolderResult,
   ExportImageKind,
   ExportTextResult,
@@ -128,6 +129,8 @@ export interface BlattwerkApi {
   setAuthorName(name: string): Promise<AppSettings>;
   setReadModeFullscreen(on: boolean): Promise<AppSettings>;
   setCloseGaps(on: boolean): Promise<AppSettings>;
+  // Rechtsklick-Menü des Systems; liefert die Kennung des gewählten Punkts (Rollen wirken selbst, dann null)
+  contextMenu(items: ContextMenuItem[]): Promise<string | null>;
   confirmClose(): void;
   cancelClose(): void;
   onRequestClose(listener: () => void): () => void;

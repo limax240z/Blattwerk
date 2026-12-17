@@ -23,6 +23,8 @@ export const IPC = {
   settingsSetAuthor: 'settings:set-author',
   settingsSetReadModeFullscreen: 'settings:set-read-mode-fullscreen',
   settingsSetCloseGaps: 'settings:set-close-gaps',
+  // Rechtsklick: Menü des Systems zeigen, Antwort ist die Kennung des gewählten Punkts (oder null)
+  contextMenu: 'app:context-menu',
   // Phase 3: Quelldateien wählen (PDFs, Bilder) und neue Dokumente speichern
   pickFiles: 'files:pick',
   registerDropped: 'files:register-dropped',
@@ -294,6 +296,15 @@ export interface RenamedInfo {
   name: string;
   dir: string;
 }
+
+// Punkt des Rechtsklick-Menüs. role: Bearbeiten-Befehle des Systems (wirken auf Textfelder und die Auswahl).
+export type ContextMenuItem =
+  | { type: 'separator' }
+  | { id: string; label: string; enabled?: boolean; accelerator?: string }
+  | { role: ContextMenuRole; label: string; enabled?: boolean };
+
+export const CONTEXT_MENU_ROLES = ['cut', 'copy', 'paste', 'selectAll'] as const;
+export type ContextMenuRole = (typeof CONTEXT_MENU_ROLES)[number];
 
 export interface AppSettings {
   authorName: string;

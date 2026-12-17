@@ -82,7 +82,8 @@ export async function menuItemState(app: ElectronApplication, id: string): Promi
 }
 
 export async function waitForDocument(page: Page, pageCount: number): Promise<void> {
-  await expect(page.getByTestId('page-count')).toHaveText(`von ${pageCount}`);
+  // Mit Seitennamen steht dort „(3 von 12)“
+  await expect(page.getByTestId('page-count')).toHaveText(new RegExp(`von ${pageCount}\\)?$`));
   await expect(page.locator('[data-testid="active-pane"] .pdfViewer .page canvas').first()).toBeVisible();
 }
 
